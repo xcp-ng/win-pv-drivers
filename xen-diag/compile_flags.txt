@@ -1,0 +1,5 @@
+-std=c++20
+-I../xeniface/include
+-DUNICODE
+-D_UNICODE
+-D_CONSOLE
