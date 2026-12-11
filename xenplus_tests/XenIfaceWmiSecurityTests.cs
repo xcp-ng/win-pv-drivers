@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
@@ -20,6 +23,11 @@ namespace XenPlus;
 [Trait("Issue", "WmiAccessControl")]
 public class XenIfaceWmiSecurityTests(XenIfaceWmiFixture fixture) {
     const string WmiSecurityKey = @"SYSTEM\CurrentControlSet\Control\WMI\Security";
+
+    static readonly TimeSpan WatchEventTimeout = TimeSpan.FromSeconds(5);
+    static readonly TimeSpan ListenerStartTimeout = TimeSpan.FromSeconds(60);
+    static readonly TimeSpan CimListenTime = TimeSpan.FromSeconds(5);
+    static readonly TimeSpan ListenerExitTimeout = TimeSpan.FromSeconds(30);
 
     static readonly SecurityIdentifier[] PrivilegedSids = [
         new(WellKnownSidType.LocalSystemSid, null),
@@ -92,6 +100,172 @@ public class XenIfaceWmiSecurityTests(XenIfaceWmiFixture fixture) {
         Assert.True(
             openError == ERROR_ACCESS_DENIED || queryError == ERROR_ACCESS_DENIED,
             $"A token without Administrators opened {guid} (open {openError}, query {queryError})");
+    }
+
+    [Fact(Explicit = true)]
+    [Trait("Issue", "WmiWatchEventLeak")]
+    public void StandardUserDoesNotReceiveWatchEventsThroughTheWmiService() {
+        fixture.RequireBaseInstanceName();
+        using var session = fixture.OpenSession();
+        using var path = fixture.GetTempStorePath();
+        Assert.Equal(ERROR_SUCCESS, session.SetWatch(path.Path));
+        using var control = XenIfaceWmiEventSink.Register(XenIfaceWmiGuids.XenStoreWatchEvent);
+        using var user = TemporaryStandardUser.Create();
+        using var lines = new BlockingCollection<string>();
+        using var listener = new Process {
+            StartInfo = new ProcessStartInfo {
+                FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command " +
+                    "Invoke-Expression $env:XENPLUS_TESTS_CIM_LISTENER",
+                Environment = {
+                    ["XENPLUS_TESTS_CIM_LISTENER"] = CimWatchListenerScript(path.Path),
+                    ["TEMP"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"),
+                    ["TMP"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"),
+                },
+                UserName = user.Name,
+                Domain = Environment.MachineName,
+                PasswordInClearText = user.Password,
+                WorkingDirectory = Environment.SystemDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            },
+        };
+        listener.OutputDataReceived += (_, line) => {
+            if (line.Data != null) {
+                lines.Add(line.Data);
+            }
+        };
+        listener.ErrorDataReceived += (_, line) => {
+            if (line.Data != null) {
+                lines.Add("stderr: " + line.Data);
+            }
+        };
+        listener.Start();
+        listener.StandardInput.Close();
+        listener.BeginOutputReadLine();
+        listener.BeginErrorReadLine();
+        var output = new List<string>();
+        try {
+            var status = WaitForStatus(listener, lines, output, ListenerStartTimeout);
+            TestContext.Current.TestOutputHelper?.WriteLine($"Standard user CIM listener: {status}");
+            if (status == "missing") {
+                Assert.Skip("No XenStoreWatchEvent class is registered in root\\wmi");
+            }
+            Assert.True(
+                status != null,
+                $"The standard user CIM listener did not report a status " +
+                $"({(listener.HasExited ? $"exit code 0x{listener.ExitCode:X8}" : "still running")}): " +
+                string.Join(" | ", output));
+            if (status != "ready") {
+                return;
+            }
+
+            control.Drain();
+            fixture.StoreWrite(path.Path, "changed");
+            Assert.True(
+                control.WaitFor(path.Path, WatchEventTimeout),
+                $"Precondition: no watch event for {path.Path} reached an administrator");
+            Assert.True(listener.WaitForExit(ListenerExitTimeout), "The standard user CIM listener did not exit");
+            listener.WaitForExit();
+            while (lines.TryTake(out var line)) {
+                output.Add(line);
+            }
+            var events = output.Where(line => line.StartsWith("event ")).Select(line => line[6..]).ToList();
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"Standard user CIM listener received: {string.Join(", ", events)}");
+            Assert.DoesNotContain(path.Path, events);
+        } finally {
+            if (!listener.HasExited) {
+                listener.Kill();
+                listener.WaitForExit();
+            }
+        }
+    }
+
+    static string? WaitForStatus(
+        Process listener,
+        BlockingCollection<string> lines,
+        List<string> output,
+        TimeSpan timeout) {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline) {
+            if (!lines.TryTake(out var line, TimeSpan.FromMilliseconds(200))) {
+                if (listener.HasExited) {
+                    listener.WaitForExit();
+                    while (lines.TryTake(out var rest)) {
+                        output.Add(rest);
+                    }
+                    return null;
+                }
+                continue;
+            }
+            output.Add(line);
+            if (line.StartsWith("status ")) {
+                return line[7..];
+            }
+        }
+        return null;
+    }
+
+    static string CimWatchListenerScript(string path) {
+        return $$"""
+            $ErrorActionPreference = 'Stop'
+            function Send($line) { [Console]::Out.WriteLine($line); [Console]::Out.Flush() }
+            try {
+                $class = Get-WmiObject -Namespace root\wmi -List -Class '*XenStoreWatchEvent' | Select-Object -First 1
+                if (-not $class) { Send 'status missing'; exit }
+                Register-WmiEvent -Namespace root\wmi -Class $class.Name -SourceIdentifier watch
+            } catch {
+                Send ('status error: ' + $_.Exception.Message)
+                exit
+            }
+            Send 'status ready'
+            $deadline = (Get-Date).AddSeconds({{(int)CimListenTime.TotalSeconds}})
+            while ((Get-Date) -lt $deadline) {
+                $received = Wait-Event -SourceIdentifier watch -Timeout 1
+                if ($received) {
+                    $id = $received.SourceEventArgs.NewEvent.EventId
+                    Remove-Event -EventIdentifier $received.EventIdentifier
+                    Send ('event ' + $id)
+                    if ($id -eq '{{path.Replace("'", "''")}}') { break }
+                }
+            }
+            """;
+    }
+
+    sealed class TemporaryStandardUser : IDisposable {
+        public string Name { get; } = $"xpt{Guid.NewGuid():N}"[..12];
+        public string Password { get; } = $"Xp!{Guid.NewGuid():N}"[..12] + "9a";
+
+        public static TemporaryStandardUser Create() {
+            var user = new TemporaryStandardUser();
+            RunNet($"user {user.Name} {user.Password} /add");
+            return user;
+        }
+
+        public void Dispose() {
+            RunNet($"user {Name} /delete");
+        }
+
+        static void RunNet(string arguments) {
+            using var net = Process.Start(new ProcessStartInfo {
+                FileName = Path.Combine(Environment.SystemDirectory, "net.exe"),
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            })!;
+            net.StandardInput.Close();
+            var error = net.StandardError.ReadToEnd();
+            net.StandardOutput.ReadToEnd();
+            net.WaitForExit();
+            Assert.True(net.ExitCode == 0, $"net {arguments.Split(' ')[0]} {arguments.Split(' ')[1]} failed: {error}");
+        }
     }
 
     static unsafe SafeAccessTokenHandle CreateTokenWithoutAdministrators() {
