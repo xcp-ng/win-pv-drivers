@@ -313,8 +313,12 @@ public class XenIfaceWmiHardeningTests(XenIfaceWmiFixture fixture) {
 
     public static TheoryData<string> TruncatedUtf8Leaves => ["lead2", "lead3", "lead4"];
 
+    // Needs values that end in an incomplete UTF-8 sequence, which no guest-side write path can store.
+    // From dom0, write the leaves under /local/domain/$DOMID/$BASE, give the guest ownership with
+    // xenstore-chmod ... n$DOMID, and set XENIFACE_WMI_RAW_UTF8_BASE to $BASE in the guest.
     [Theory]
     [Trait("Issue", "UnicodeConversionOverread")]
+    [Trait("Requires", "Dom0")]
     [MemberData(nameof(TruncatedUtf8Leaves))]
     public void GetValueDoesNotReadPastATruncatedUtf8Sequence(string leaf) {
         var basePath = Environment.GetEnvironmentVariable(RawUtf8Variable);
