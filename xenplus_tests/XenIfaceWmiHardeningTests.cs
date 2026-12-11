@@ -119,20 +119,23 @@ public class XenIfaceWmiHardeningTests(XenIfaceWmiFixture fixture) {
         fixture.AssertHealthy();
     }
 
+    static readonly XenStoreSessionMethod[] StringSessionMethods = [
+        XenStoreSessionMethod.GetValue,
+        XenStoreSessionMethod.GetChildren,
+        XenStoreSessionMethod.SetValue,
+        XenStoreSessionMethod.SetWatch,
+        XenStoreSessionMethod.RemoveWatch,
+        XenStoreSessionMethod.RemoveValue,
+        XenStoreSessionMethod.Log,
+        XenStoreSessionMethod.GetFirstChild,
+        XenStoreSessionMethod.GetNextSibling,
+    ];
+
+    public static TheoryData<XenStoreSessionMethod> StringSessionMethodCases() => new(StringSessionMethods);
+
     public static TheoryData<XenStoreSessionMethod, int> WrappingSessionStringCases() {
-        XenStoreSessionMethod[] methods = [
-            XenStoreSessionMethod.GetValue,
-            XenStoreSessionMethod.GetChildren,
-            XenStoreSessionMethod.SetValue,
-            XenStoreSessionMethod.SetWatch,
-            XenStoreSessionMethod.RemoveWatch,
-            XenStoreSessionMethod.RemoveValue,
-            XenStoreSessionMethod.Log,
-            XenStoreSessionMethod.GetFirstChild,
-            XenStoreSessionMethod.GetNextSibling,
-        ];
         var cases = new TheoryData<XenStoreSessionMethod, int>();
-        foreach (var method in methods) {
+        foreach (var method in StringSessionMethods) {
             cases.Add(method, 0xFFFE);
             cases.Add(method, 0xFFFF);
         }
@@ -147,6 +150,22 @@ public class XenIfaceWmiHardeningTests(XenIfaceWmiFixture fixture) {
         using var path = fixture.GetTempStorePath();
         fixture.StoreWrite($"{path.Path}/child", "1");
         var input = WmiData.CountedRaw((ushort)prefix, Utf16(path.Path));
+
+        var result = session.Call(method, input);
+
+        Assert.NotEqual(ERROR_SUCCESS, result.Error);
+        fixture.AssertHealthy();
+    }
+
+    [Theory]
+    [Trait("Issue", "WmiStringLengthWrap")]
+    [MemberData(nameof(StringSessionMethodCases))]
+    public void SessionMethodsRejectAnOddStringLength(XenStoreSessionMethod method) {
+        using var session = fixture.OpenSession();
+        using var path = fixture.GetTempStorePath();
+        fixture.StoreWrite($"{path.Path}/child", "1");
+        var body = Utf16(path.Path);
+        var input = WmiData.CountedRaw((ushort)(body.Length - 1), body);
 
         var result = session.Call(method, input);
 
