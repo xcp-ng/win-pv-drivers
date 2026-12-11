@@ -288,6 +288,29 @@ public class XenIfaceWmiHardeningTests(XenIfaceWmiFixture fixture) {
         fixture.AssertHealthy();
     }
 
+    public static TheoryData<string, string> UnpairedSurrogateCases => new() {
+        { "a\uD83Db", "61EFBFBD62" },
+        { "a\uDE00b", "61EFBFBD62" },
+        { "a\uDE00\uD83Db", "61EFBFBDEFBFBD62" },
+        { "a\uD83D", "61EFBFBD" },
+        { "a\uD83D\uDE00b", "61F09F988062" },
+    };
+
+    [Theory]
+    [Trait("Issue", "UnicodeConversionOverread")]
+    [MemberData(nameof(UnpairedSurrogateCases))]
+    public void UnpairedSurrogatesAreStoredAsReplacementCharacters(string value, string expectedUtf8) {
+        using var session = fixture.OpenSession();
+        using var path = fixture.GetTempStorePath();
+
+        Assert.Equal(ERROR_SUCCESS, session.SetValue(path.Path, value));
+
+        var stored = fixture.StoreRead(path.Path);
+        Assert.Equal(0, stored.Error);
+        Assert.Equal(expectedUtf8, Convert.ToHexString(stored.Value!));
+        fixture.AssertHealthy();
+    }
+
     public static TheoryData<string> TruncatedUtf8Leaves => ["lead2", "lead3", "lead4"];
 
     [Theory]
