@@ -97,6 +97,16 @@ sealed unsafe class PendingIoctl : IDisposable {
         return Marshal.ReadIntPtr(_output, offset);
     }
 
+    public byte[] ReadNulTerminatedBytes(int maximumLength) {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumLength);
+        var output = new ReadOnlySpan<byte>((void*)_output, maximumLength);
+        var length = output.IndexOf((byte)0);
+        if (length < 0) {
+            throw new InvalidDataException($"IOCTL output was not NUL-terminated within {maximumLength} bytes");
+        }
+        return output[..length].ToArray();
+    }
+
     public string ReadAsciiString(int maximumLength) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumLength);
         var bytes = new byte[maximumLength];
