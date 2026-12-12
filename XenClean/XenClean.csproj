@@ -36,10 +36,19 @@
     <LinkerArg Include="/include:_EarlyInitNAOT" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(MSBuildRuntimeType)' != 'Core'">
     <ProjectReference Include="..\EarlyInitNAOT\EarlyInitNAOT.vcxproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\XenDriverUtils\XenDriverUtils.csproj" />
   </ItemGroup>
+
+  <Target Name="XenRequireVisualStudioMSBuild"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(MSBuildRuntimeType)' == 'Core' And '$(DesignTimeBuild)' != 'true'">
+    <Error Text="XenClean links EarlyInitNAOT.vcxproj, which the .NET SDK's MSBuild cannot build. Build XenClean with Visual Studio's MSBuild.exe." />
+  </Target>
 
   <Target Name="XenGeneratedFiles" BeforeTargets="BeforeBuild">
     <Exec Command="$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe -noprofile -noninteractive -executionpolicy bypass $(ProjectDir)scripts\genfiles.ps1 -ProjectDir $(ProjectDir)" />
