@@ -366,6 +366,9 @@ FodyWeavers.xsd
 *.sarif
 *.dvl.xml
 
+.vscode/settings.json
+launchSettings.json
+
 .build_number
 /branding.ps1
 Branding.wxi
