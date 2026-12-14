@@ -1,0 +1,17 @@
+{
+  "solution": {
+    "path": "installer.slnx",
+    "projects": [
+      "..\\DriverInstallCustomAction\\DriverInstallCustomAction.csproj",
+      "..\\HlkxSigner\\HlkxSigner.csproj",
+      "..\\InstallerTests\\InstallerTests.csproj",
+      "..\\XenClean\\XenClean.csproj",
+      "..\\XenDriverUtils\\XenDriverUtils.csproj",
+      "..\\xenplus\\xenplus.csproj",
+      "..\\xenplus_lib\\xenplus_lib.csproj",
+      "..\\xenplus_session\\xenplus_session.csproj",
+      "..\\xenplus_tests\\xenplus_tests.csproj",
+      "XenDrivers.wixproj"
+    ]
+  }
+}

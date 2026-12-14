@@ -48,7 +48,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.367">
+    <PackageReference Include="Microsoft.Windows.CsWin32">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
@@ -59,12 +59,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <UpToDateCheckInput Include="Resource.rc" />
-    <UpToDateCheckInput Include="xen.ico" />
-    <UpToDateCheckInput Include="app.manifest" />
+    <XenResourceInput Include="$(ProjectDir)Resource.rc" />
+    <XenResourceInput Include="$(ProjectDir)Branding.inc" />
+    <XenResourceInput Include="$(ProjectDir)xen.ico" />
+    <XenResourceInput Include="$(ProjectDir)app.manifest" />
+
+    <UpToDateCheckInput Include="@(XenResourceInput)" />
   </ItemGroup>
 
-  <Target Name="XenCompileResources" BeforeTargets="BeforeBuild" Inputs="$(ProjectDir)Resource.rc;$(ProjectDir)xen.ico;$(ProjectDir)app.manifest" Outputs="$(IntermediateOutputPath)Resource.res">
+  <Target
+    Name="XenCompileResources"
+    BeforeTargets="BeforeBuild"
+    Inputs="@(XenResourceInput)"
+    Outputs="$(IntermediateOutputPath)Resource.res">
     <PropertyGroup>
       <XenRcExe Condition=" '$(XenRcExe)' == '' ">"$(Registry:HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Kits\Installed Roots@KitsRoot10)bin\$(TargetPlatformVersion)\$(PlatformTarget)\rc.exe"</XenRcExe>
       <Win32Resource>$(IntermediateOutputPath)Resource.res</Win32Resource>

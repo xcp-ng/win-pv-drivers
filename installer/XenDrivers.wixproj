@@ -10,9 +10,9 @@
     <Content Include="Include.wxi" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="WixToolset.Netfx.wixext" Version="7.0.2-xcpng.1" />
-    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.2-xcpng.1" />
-    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.2-xcpng.1" />
+    <PackageReference Include="WixToolset.Netfx.wixext" />
+    <PackageReference Include="WixToolset.UI.wixext" />
+    <PackageReference Include="WixToolset.Util.wixext" />
   </ItemGroup>
   <ItemGroup>
     <None Include="scripts\genfiles.ps1" />

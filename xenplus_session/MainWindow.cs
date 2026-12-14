@@ -23,8 +23,17 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     readonly CancellationTokenSource _cts = new();
     readonly SemaphoreSlim _clipboardUpdateLock = new(1, 1);
 
+    /// <remarks>
+    /// for async tasks
+    /// </remarks>
+    readonly ReferenceCount _active = new();
+
+    /// <remarks>
+    /// interlocked
+    /// </remarks>
+    bool _posted = false;
+
     bool _listened = false;
-    Task? _receiver = null;
 
     /// <summary>
     /// Was the last clipboard sequence number due to our own setting?
@@ -58,13 +67,26 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
 
     // dispatch machinery
 
+    /// <remarks>
+    /// Can be called from any thread.
+    /// </remarks>
     public void OnPosted() {
-        PInvoke.PostMessage(_hwnd, (uint)WmApp.MainLoop, 0, 0);
+        if (Interlocked.Exchange(ref _posted, true)) {
+            return;
+        }
+
+        if (!PInvoke.PostMessage(_hwnd, (uint)WmApp.MainLoop, 0, 0)) {
+            Interlocked.Exchange(ref _posted, false);
+        }
     }
 
     public event EventHandler? Dispatched;
 
     async Task ReceiveClipboardAsync(HWND hwnd) {
+        using var lifetime = _active.TryEnterScope();
+        if (lifetime == null) {
+            return;
+        }
         await foreach (var data in _pipe.ReceiveAsync(_cts.Token)) {
             try {
                 using var openClipboard = new OpenClipboardSafeHandle(hwnd);
@@ -85,6 +107,10 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     }
 
     async void OnClipboardUpdateAsync(HWND hwnd) {
+        using var lifetime = _active.TryEnterScope();
+        if (lifetime == null) {
+            return;
+        }
         try {
             // both the clipboard read and pipe write must not overlap
             using var updateScope = await _clipboardUpdateLock.EnterScopeAsync(_cts.Token);
@@ -182,7 +208,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
             throw new Win32Exception(nameof(PInvoke.AddClipboardFormatListener));
         }
         _listened = true;
-        _receiver = ReceiveClipboardAsync(hwnd);
+        _ = ReceiveClipboardAsync(hwnd);
 
         RefreshTrayIcon(hwnd);
         return (LRESULT)0;
@@ -198,12 +224,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
             PInvoke.RemoveClipboardFormatListener(hwnd);
             _listened = false;
         }
-        if (Interlocked.Exchange(ref _receiver, null) is Task receiver) {
-            try {
-                await receiver;
-            } catch {
-            }
-        }
+        await _active.RundownAsync(Timeout.InfiniteTimeSpan, CancellationToken.None);
         PInvoke.DestroyWindow(hwnd);
     }
 
@@ -353,6 +374,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     protected override LRESULT WndProc(HWND hwnd, uint msg, WPARAM wparam, LPARAM lparam) {
         switch (msg) {
             case (uint)WmApp.MainLoop:
+                Interlocked.Exchange(ref _posted, false);
                 Dispatched?.Invoke(this, EventArgs.Empty);
                 return (LRESULT)0;
             case PInvoke.WM_CREATE:
