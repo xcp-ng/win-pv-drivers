@@ -24,12 +24,16 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     readonly SemaphoreSlim _clipboardUpdateLock = new(1, 1);
 
     /// <remarks>
+    /// for async tasks
+    /// </remarks>
+    readonly ReferenceCount _active = new();
+
+    /// <remarks>
     /// interlocked
     /// </remarks>
     bool _posted = false;
 
     bool _listened = false;
-    Task? _receiver = null;
 
     /// <summary>
     /// Was the last clipboard sequence number due to our own setting?
@@ -79,6 +83,10 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     public event EventHandler? Dispatched;
 
     async Task ReceiveClipboardAsync(HWND hwnd) {
+        using var lifetime = _active.TryEnterScope();
+        if (lifetime == null) {
+            return;
+        }
         await foreach (var data in _pipe.ReceiveAsync(_cts.Token)) {
             try {
                 using var openClipboard = new OpenClipboardSafeHandle(hwnd);
@@ -99,6 +107,10 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     }
 
     async void OnClipboardUpdateAsync(HWND hwnd) {
+        using var lifetime = _active.TryEnterScope();
+        if (lifetime == null) {
+            return;
+        }
         try {
             // both the clipboard read and pipe write must not overlap
             using var updateScope = await _clipboardUpdateLock.EnterScopeAsync(_cts.Token);
@@ -196,7 +208,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
             throw new Win32Exception(nameof(PInvoke.AddClipboardFormatListener));
         }
         _listened = true;
-        _receiver = ReceiveClipboardAsync(hwnd);
+        _ = ReceiveClipboardAsync(hwnd);
 
         RefreshTrayIcon(hwnd);
         return (LRESULT)0;
@@ -212,12 +224,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
             PInvoke.RemoveClipboardFormatListener(hwnd);
             _listened = false;
         }
-        if (Interlocked.Exchange(ref _receiver, null) is Task receiver) {
-            try {
-                await receiver;
-            } catch {
-            }
-        }
+        await _active.RundownAsync(Timeout.InfiniteTimeSpan, CancellationToken.None);
         PInvoke.DestroyWindow(hwnd);
     }
 
