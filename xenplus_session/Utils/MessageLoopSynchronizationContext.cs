@@ -102,11 +102,11 @@ class MessageLoopSynchronizationContext : SynchronizationContext, IDisposable {
                 WAIT_EVENT result;
                 using (var shref = context._pending.SafeWaitHandle.Borrow()) {
                     waiting[0] = (HANDLE)shref.Handle;
-                    result = PInvoke.MsgWaitForMultipleObjects(
-                       waiting,
-                       false,
-                       PInvoke.INFINITE,
-                       QUEUE_STATUS_FLAGS.QS_ALLINPUT);
+                    result = PInvoke.MsgWaitForMultipleObjectsEx(
+                        waiting,
+                        PInvoke.INFINITE,
+                        QUEUE_STATUS_FLAGS.QS_ALLINPUT,
+                        MSG_WAIT_FOR_MULTIPLE_OBJECTS_EX_FLAGS.MWMO_INPUTAVAILABLE);
                 }
 
                 switch (result) {
@@ -119,7 +119,7 @@ class MessageLoopSynchronizationContext : SynchronizationContext, IDisposable {
                     case WAIT_EVENT.WAIT_TIMEOUT:
                         throw new TimeoutException();
                     case WAIT_EVENT.WAIT_FAILED:
-                        throw new Win32Exception(nameof(PInvoke.MsgWaitForMultipleObjects));
+                        throw new Win32Exception(nameof(PInvoke.MsgWaitForMultipleObjectsEx));
                     default:
                         throw new Exception($"Unexpected wait result {result}");
                 }
