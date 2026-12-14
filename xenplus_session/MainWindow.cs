@@ -23,6 +23,11 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     readonly CancellationTokenSource _cts = new();
     readonly SemaphoreSlim _clipboardUpdateLock = new(1, 1);
 
+    /// <remarks>
+    /// interlocked
+    /// </remarks>
+    bool _posted = false;
+
     bool _listened = false;
     Task? _receiver = null;
 
@@ -58,8 +63,17 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
 
     // dispatch machinery
 
+    /// <remarks>
+    /// Can be called from any thread.
+    /// </remarks>
     public void OnPosted() {
-        PInvoke.PostMessage(_hwnd, (uint)WmApp.MainLoop, 0, 0);
+        if (Interlocked.Exchange(ref _posted, true)) {
+            return;
+        }
+
+        if (!PInvoke.PostMessage(_hwnd, (uint)WmApp.MainLoop, 0, 0)) {
+            Interlocked.Exchange(ref _posted, false);
+        }
     }
 
     public event EventHandler? Dispatched;
@@ -353,6 +367,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     protected override LRESULT WndProc(HWND hwnd, uint msg, WPARAM wparam, LPARAM lparam) {
         switch (msg) {
             case (uint)WmApp.MainLoop:
+                Interlocked.Exchange(ref _posted, false);
                 Dispatched?.Invoke(this, EventArgs.Empty);
                 return (LRESULT)0;
             case PInvoke.WM_CREATE:
