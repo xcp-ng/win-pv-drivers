@@ -1,6 +1,6 @@
 namespace XenPlus;
 
-sealed class ReferenceCount {
+public sealed class ReferenceCount {
     readonly Lock _lock = new();
     TaskCompletionSource _tcs;
     int _count = 0;
@@ -60,7 +60,7 @@ sealed class ReferenceCount {
     }
 }
 
-sealed class CountedReference(ReferenceCount _parent, bool _acquired) : IDisposable {
+public sealed class CountedReference(ReferenceCount _parent, bool _acquired) : IDisposable {
     public void Dispose() {
         if (Interlocked.Exchange(ref _acquired, false) == false) {
             return;
