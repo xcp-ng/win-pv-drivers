@@ -41,6 +41,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     uint _lastSeq = 0;
 
     bool _hasTrayIcon = false;
+    uint _taskbarCreatedMessage = 0;
     readonly Lazy<DestroyMenuSafeHandle> _trayMenu = new(() => Resources.LoadMenu(Resources.TrayMenu));
 
     bool _showingAbout = false;
@@ -211,6 +212,10 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
         _listened = true;
         _ = ReceiveClipboardAsync(hwnd);
 
+        _taskbarCreatedMessage = PInvoke.RegisterWindowMessage("TaskbarCreated");
+        if (_taskbarCreatedMessage == 0) {
+            Trace.TraceInformation("cannot register TaskbarCreated: {0}", Marshal.GetLastPInvokeError());
+        }
         RefreshTrayIcon(hwnd);
         return (LRESULT)0;
     }
@@ -418,6 +423,11 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
                 PInvoke.PostQuitMessage(0);
                 return (LRESULT)0;
             default:
+                if (_taskbarCreatedMessage != 0 && msg == _taskbarCreatedMessage) {
+                    _hasTrayIcon = false;
+                    RefreshTrayIcon(hwnd);
+                    return (LRESULT)0;
+                }
                 return base.WndProc(hwnd, msg, wparam, lparam);
         }
     }

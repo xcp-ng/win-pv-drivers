@@ -47,6 +47,7 @@ LoadIconMetric
 LoadMenu
 NOTIFYICON_VERSION_4
 PostMessage
+RegisterWindowMessage
 SET_WINDOW_POS_FLAGS
 SetForegroundWindow
 Shell_NotifyIcon
