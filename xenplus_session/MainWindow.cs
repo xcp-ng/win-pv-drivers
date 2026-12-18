@@ -399,9 +399,13 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
                     }
                 }
                 return base.WndProc(hwnd, msg, wparam, lparam);
-            case PInvoke.WM_QUERYENDSESSION:
-                PInvoke.SendMessage(hwnd, PInvoke.WM_CLOSE, 0, 0);
-                return (LRESULT)1;
+            case PInvoke.WM_ENDSESSION:
+                // Don't call RegisterApplicationRestart here because it'd restart after upgrade but before rebooting,
+                // which is not necessary for xp_s. We are started by autorun anyway.
+                if (wparam != 0) {
+                    PInvoke.SendMessage(hwnd, PInvoke.WM_CLOSE, 0, 0);
+                }
+                return (LRESULT)0;
             case PInvoke.WM_SETTINGCHANGE:
                 if ("Policy".Equals(Marshal.PtrToStringUni(lparam), StringComparison.Ordinal)) {
                     return OnPolicyChange(hwnd);
