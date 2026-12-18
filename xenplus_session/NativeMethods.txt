@@ -29,6 +29,7 @@ RemoveClipboardFormatListener
 
 CLIPBOARD_FORMAT
 CloseClipboard
+EmptyClipboard
 GetClipboardData
 GlobalAlloc
 GlobalLock

@@ -89,8 +89,6 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
         }
         await foreach (var data in _pipe.ReceiveAsync(_cts.Token)) {
             try {
-                using var openClipboard = new OpenClipboardSafeHandle(hwnd);
-
                 var translated = data.ReplaceLineEndings();
                 var span = translated.AsSpan();
                 if (span.Length > MaxClipboardSize) {
@@ -98,6 +96,9 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
                 }
 
                 using var cb = ClipboardSafeHandle.CreateString(span);
+
+                using var openClipboard = new OpenClipboardSafeHandle(hwnd);
+                openClipboard.Empty();
                 cb.SetClipboard();
                 _lastSeq = PInvoke.GetClipboardSequenceNumber();
             } catch (Exception ex) {

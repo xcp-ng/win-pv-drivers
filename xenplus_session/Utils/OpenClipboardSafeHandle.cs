@@ -26,6 +26,14 @@ sealed class OpenClipboardSafeHandle : SafeHandle {
         return PInvoke.CloseClipboard();
     }
 
+    public void Empty() {
+        ObjectDisposedException.ThrowIf(IsClosed || IsInvalid, this);
+
+        if (!PInvoke.EmptyClipboard()) {
+            throw new Win32Exception(nameof(PInvoke.EmptyClipboard));
+        }
+    }
+
     public uint GetUInt32OrDefault(uint format, uint defaultValue) {
         ObjectDisposedException.ThrowIf(IsClosed || IsInvalid, this);
 
