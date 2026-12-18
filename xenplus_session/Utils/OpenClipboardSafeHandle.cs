@@ -20,6 +20,25 @@ sealed class OpenClipboardSafeHandle : SafeHandle {
         SetHandle(1);
     }
 
+    public static async Task<OpenClipboardSafeHandle> OpenAsync(
+        HWND hwnd,
+        int attempts,
+        TimeSpan retryDelay,
+        CancellationToken ct) {
+        ArgumentOutOfRangeException.ThrowIfLessThan(attempts, 1);
+
+        for (var attempt = 1; ; attempt++) {
+            try {
+                return new OpenClipboardSafeHandle(hwnd);
+            } catch (Win32Exception) {
+                if (attempt >= attempts) {
+                    throw;
+                }
+            }
+            await Task.Delay(retryDelay, ct);
+        }
+    }
+
     public override bool IsInvalid => handle == 0;
 
     protected override bool ReleaseHandle() {
