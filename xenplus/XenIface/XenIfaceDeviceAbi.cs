@@ -253,7 +253,11 @@ sealed partial class XenIfaceDevice {
                 Handle,
                 IOCTL_XENIFACE_STORE_REMOVE_WATCH,
                 MemoryMarshal.AsBytes(new ReadOnlySpan<XENIFACE_STORE_ADD_WATCH_OUT>(ref inBuf)))) {
-                throw new Win32Exception(nameof(IOCTL_XENIFACE_STORE_REMOVE_WATCH));
+                var err = Marshal.GetLastPInvokeError();
+                if (err == (int)WIN32_ERROR.ERROR_NOT_FOUND) {
+                    return;
+                }
+                throw new Win32Exception(err, nameof(IOCTL_XENIFACE_STORE_REMOVE_WATCH));
             }
         }
     }
@@ -289,7 +293,11 @@ sealed partial class XenIfaceDevice {
                 Handle,
                 IOCTL_XENIFACE_SUSPEND_DEREGISTER,
                 MemoryMarshal.AsBytes(new ReadOnlySpan<XENIFACE_SUSPEND_REGISTER_OUT>(ref inBuf)))) {
-                throw new Win32Exception(nameof(IOCTL_XENIFACE_SUSPEND_DEREGISTER));
+                var err = Marshal.GetLastPInvokeError();
+                if (err == (int)WIN32_ERROR.ERROR_NOT_FOUND) {
+                    return;
+                }
+                throw new Win32Exception(err, nameof(IOCTL_XENIFACE_SUSPEND_DEREGISTER));
             }
         }
     }
