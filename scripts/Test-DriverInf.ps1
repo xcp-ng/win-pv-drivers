@@ -14,9 +14,10 @@ param (
     [string]$DriverRequirementsBuild,
     [Parameter()]
     [string]$RuleVersion,
+    # Print the errors of this mode and fail if a driver doesn't pass it.
     [Parameter()]
     [ValidateSet("", "WHQL", "Universal", "Windows")]
-    [string]$PrintErrors,
+    [string]$Require,
     [Parameter()]
     [switch]$Detailed
 )
@@ -26,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 $result = @{}
 $output = @{}
 
-$PrintErrorsMap = @{
+$Modes = @{
     WHQL      = "/h"
     Universal = "/u"
     Windows   = "/w"
@@ -63,28 +64,23 @@ foreach ($driver in $Drivers) {
     }
 }
 
-$dnml = ($Drivers | Select-Object -ExpandProperty Length | Measure-Object -Maximum).Maximum
-Write-Host (" " * ($dnml + 1) + "WHQL Univ Wind")
-foreach ($driver in $Drivers) {
-    $line = $driver.PadRight($dnml) + " "
-    foreach ($mode in @("/h", "/u", "/w")) {
-        if ($result[$driver][$mode] -eq 0) {
-            $line += ".... "
-        }
-        else {
-            $line += "Fail "
-        }
+$Drivers | ForEach-Object {
+    $row = [ordered]@{ Driver = $_ }
+    foreach ($name in "WHQL", "Universal", "Windows") {
+        $row[$name] = if ($result[$_][$Modes[$name]] -eq 0) { "Pass" } else { "Fail" }
     }
-    Write-Host $line
-}
-if ($PrintErrors) {
-    Write-Host
-    $mode = $PrintErrorsMap[$PrintErrors]
-    foreach ($driver in $Drivers) {
-        if ($result[$driver][$mode] -ne 0) {
-            Write-Host "InfVerif failures for ${driver}:"
-            $output[$driver][$mode] | Write-Host
-            Write-Host
-        }
+    [PSCustomObject]$row
+} | Format-Table -AutoSize | Out-Host
+
+if ($Require) {
+    $mode = $Modes[$Require]
+    $failed = $Drivers | Where-Object { $result[$_][$mode] -ne 0 }
+    foreach ($driver in $failed) {
+        Write-Host "InfVerif failures for ${driver}:"
+        $output[$driver][$mode] | Write-Host
+        Write-Host
+    }
+    if ($failed) {
+        throw "INFs don't pass the $Require requirements: $($failed -join ', ')"
     }
 }
