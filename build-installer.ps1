@@ -25,6 +25,8 @@ param (
     [Parameter()]
     [switch]$Sbom,
     [Parameter()]
+    [switch]$ExportCatalog,
+    [Parameter()]
     [switch]$Zip,
     [Parameter()]
     [switch]$Iso
@@ -174,6 +176,22 @@ function Export-Sbom {
     }
 }
 
+function Export-Catalog {
+    $CatalogDir = "$Script:VersionDir\catalogs"
+    New-Item -Path $CatalogDir -ItemType Directory -Force | Out-Null
+
+    # Catalogs are created by the GitHub Actions builds.
+    # The attestation covers the exact file contents, so copy the catalogs unmodified.
+
+    # The catalog of each driver is next to its INF and has the same name.
+    foreach ($Inf in Get-ChildItem -Path "$Script:DriversDir\*\*.inf") {
+        Copy-Item -LiteralPath "$($Inf.DirectoryName)\$($Inf.BaseName).csv" -Destination $CatalogDir\ -Force
+    }
+    Copy-Item -LiteralPath "$Script:XstdvgaDir\xstdvga.csv" -Destination $CatalogDir\ -Force
+    Copy-Item -LiteralPath "$Script:XenplusDir\xenplus.csv" -Destination $CatalogDir\ -Force
+    Copy-Item -LiteralPath "$Script:ComponentsDir\components.csv" -Destination $CatalogDir\ -Force
+}
+
 function Export-Symbols {
     $SymbolDir = "$Script:VersionDir\symbols"
     New-Item -Path $SymbolDir -ItemType Directory -Force
@@ -319,6 +337,10 @@ if ($Target -ine "Clean") {
 
     if ($Sbom) {
         Export-Sbom
+    }
+
+    if ($ExportCatalog) {
+        Export-Catalog
     }
 
     if ($ExportExtras) {

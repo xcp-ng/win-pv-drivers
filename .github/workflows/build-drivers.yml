@@ -25,7 +25,6 @@ jobs:
       deployment: false
     env:
       WINPV_OUTPUT: driver-bins/x64/Release
-      WINPV_CATALOG: catalog.csv
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,8 +46,10 @@ jobs:
       - name: Catalog drivers
         run: |
           Import-Module .\scripts\artifact.psm1 -Force
-          Get-ArtifactCatalog -Path .\$Env:WINPV_OUTPUT -Include *.sys, *.dll, *.exe, *.inf |
-          Export-Csv -NoTypeInformation .\$Env:WINPV_OUTPUT\$Env:WINPV_CATALOG
+          foreach ($Inf in Get-ChildItem .\$Env:WINPV_OUTPUT\*\*.inf) {
+            Get-ArtifactCatalog -Path $Inf.DirectoryName -Include *.sys, *.dll, *.exe, *.inf |
+            Export-Csv -NoTypeInformation "$($Inf.DirectoryName)\$($Inf.BaseName).csv"
+          }
       - name: Upload drivers
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -57,4 +58,3 @@ jobs:
           path: ${{env.WINPV_OUTPUT}}/
     outputs:
       output-sha256: ${{steps.upload.outputs.artifact-digest}}
-      catalog-name: ${{env.WINPV_CATALOG}}

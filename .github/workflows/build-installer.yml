@@ -68,7 +68,7 @@ jobs:
       - name: Build installer
         id: build
         # this workflow is always testsigned, so -ExportCertificate is appropriate
-        run: .\build-installer.ps1 -Configuration Release -Platform x64 -ExportSymbols -ExportExtras -ExportCertificate -Sbom
+        run: .\build-installer.ps1 -Configuration Release -Platform x64 -ExportSymbols -ExportExtras -ExportCertificate -Sbom -ExportCatalog
       - name: Clean up certificates
         if: always()
         run: Remove-Item Cert:\CurrentUser\My\* -ErrorAction SilentlyContinue

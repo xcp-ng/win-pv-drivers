@@ -146,3 +146,4 @@ Run the command:
 
 By default, output files will be dropped in the `output\<version>-<configuration>-<platform>` directory.
 You may specify `-ExportSymbols` or `-ExportCertificate` to include the debug symbols and signer certificate (along with testsigning scripts) in your output package respectively.
+Specify `-ExportCatalog` to include the catalogs of the staged binaries. This option requires artifacts from GitHub Actions, since local builds have no catalog.
