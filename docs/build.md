@@ -9,6 +9,7 @@
     * .NET 10.0 Runtime
     * C++ Spectre-mitigated libraries for x64/x86 (Latest MSVC)
     * Windows Driver Kit extensions for Visual Studio (listed simply as "Windows Driver Kit" in the Visual Studio Installer)
+* .NET 10.0 SDK (the latest installed 10.0.x is selected by [global.json](/global.json); previews and newer major versions are not used)
 * Windows SDK for Windows 11 (tested with 10.0.28000)
 * Windows Driver Kit matching your Windows SDK
 * Git for Windows
