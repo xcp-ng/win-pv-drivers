@@ -16,6 +16,8 @@ function Get-SignerObject() {
     }
 }
 
+# Sign files with the certificate in $Env:SIGNER, and stop if a file was not signed. Do nothing if $Env:SIGNER is not set,
+# so that projects can be built without a certificate. Callers that need signed files must check Get-SignerObject first.
 function Set-SignerFileSignature() {
     param (
         [Parameter()]
@@ -31,12 +33,22 @@ function Set-SignerFileSignature() {
         FilePath      = $FilePath
         HashAlgorithm = "SHA256"
         Certificate   = $SignerObject
+        ErrorAction   = "Stop"
     }
     if ($Env:TIMESTAMP_SERVER) {
         $signArgs["TimestampServer"] = $Env:TIMESTAMP_SERVER
     }
 
-    Set-AuthenticodeSignature @signArgs
+    $signatures = @(Set-AuthenticodeSignature @signArgs)
+    if (!$signatures) {
+        throw "No files to sign in $($FilePath -join ', ')"
+    }
+    foreach ($signature in $signatures) {
+        if ($signature.SignerCertificate.Thumbprint -ne $SignerObject.Thumbprint) {
+            throw "Signing '$($signature.Path)' failed: $($signature.StatusMessage)"
+        }
+    }
+    return $signatures
 }
 
 function Export-SignerCertificate {
