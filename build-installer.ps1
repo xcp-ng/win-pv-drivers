@@ -283,10 +283,10 @@ if ($StageLocal) {
     & "$PSScriptRoot\scripts\stage-prebuilt.ps1" `
         -Configuration $Configuration `
         -Platform $Platform `
-        -Drivers .\input\drivers-local.zip -SignDrivers `
-        -Components .\input\components-local.zip -SignComponents `
-        -Xenplus .\input\xenplus-local.zip -SignXenplus `
-        -Xstdvga .\input\xstdvga-local.zip -SignXstdvga
+        -Drivers .\input\local-drivers.zip -SignDrivers `
+        -Components .\input\local-components.zip -SignComponents `
+        -Xenplus .\input\local-xenplus.zip -SignXenplus `
+        -Xstdvga .\input\local-xstdvga.zip -SignXstdvga
 }
 
 if (!$NoBuild) {
