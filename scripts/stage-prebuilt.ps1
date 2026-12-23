@@ -8,7 +8,16 @@ param (
     [string]$Platform,
     # Driver archives, extracted in order (e.g. one per driver).
     [Parameter()]
-    [string[]]$Drivers = "$PSScriptRoot\..\input\drivers.zip",
+    [string[]]$Drivers = @(
+        "$PSScriptRoot\..\input\xenbus.zip",
+        "$PSScriptRoot\..\input\xencons.zip",
+        "$PSScriptRoot\..\input\xenhid.zip",
+        "$PSScriptRoot\..\input\xeniface.zip",
+        "$PSScriptRoot\..\input\xennet.zip",
+        "$PSScriptRoot\..\input\xenvbd.zip",
+        "$PSScriptRoot\..\input\xenvif.zip",
+        "$PSScriptRoot\..\input\xenvkbd.zip"
+    ),
     # Signed driver archives, overlaid in order onto the extracted drivers.
     [Parameter()]
     [string[]]$DriversSigned,
