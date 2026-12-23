@@ -1,8 +1,7 @@
-$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-Import-Module PowerShellGet
-if (!(Get-PSDrive Cert)) {
-    New-PSDrive -PSProvider Certificate -Name Cert -Root \
-}
+# Windows PowerShell cannot load its security module if it inherits the module path of PowerShell 7. This happens if
+# PowerShell 7 starts it through another program, such as MSBuild. Use the machine path, and add the modules of the running
+# PowerShell, because the machine path does not contain those of PowerShell 7.
+$env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'))"
 
 function Get-SignerObject() {
     if (!$Env:SIGNER) {
