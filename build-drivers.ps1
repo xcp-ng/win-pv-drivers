@@ -16,6 +16,10 @@ param (
     [Parameter()]
     [ValidateSet("Windows 10")]
     [string]$ConfigurationBase = "Windows 10",
+    # Number of parallel MSBuild projects and CodeQL threads.
+    [Parameter()]
+    [ValidateRange(1, 1024)]
+    [int]$Threads = 4,
     [Parameter()]
     [switch]$Kasan,
     # For local test builds only, not for packaging (packaging has a separate signing path based on staging scripts)
@@ -85,7 +89,8 @@ foreach ($repo in $Drivers) {
                 "-Configuration $Configuration",
                 "-Platform $Platform",
                 "-SolutionDir $SolutionDir",
-                "-BuildNumber $DriverTime"
+                "-BuildNumber $DriverTime",
+                "-Threads $Threads"
             ) -join " "
 
             if ($Kasan) {
@@ -96,6 +101,7 @@ foreach ($repo in $Drivers) {
                 --language=cpp `
                 --source-root=. `
                 --overwrite `
+                --threads=$Threads `
                 "--command=$BuildCommand"
             if ($LASTEXITCODE -ne 0) {
                 throw "CodeQL database create failed with error $LASTEXITCODE"
@@ -110,6 +116,7 @@ foreach ($repo in $Drivers) {
                 -SolutionDir $SolutionDir `
                 -ConfigurationBase $ConfigurationBase `
                 -BuildNumber $DriverTime `
+                -Threads $Threads `
                 -Kasan:$Kasan
         }
 
@@ -120,6 +127,7 @@ foreach ($repo in $Drivers) {
         if ($CodeQL) {
             & $CodeQLPath database analyze $Database $CodeQLSuite `
                 --format=sarifv2.1.0 `
+                --threads=$Threads `
                 "--output=$DriverOutput\$repo.sarif"
             if ($LASTEXITCODE -ne 0) {
                 throw "CodeQL database analyze failed with error $LASTEXITCODE"

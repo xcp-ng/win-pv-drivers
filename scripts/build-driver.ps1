@@ -19,6 +19,10 @@ param (
     [string]$ConfigurationBase = "Windows 10",
     [Parameter()]
     [string]$BuildNumber,
+    # Maximum number of projects that MSBuild builds in parallel.
+    [Parameter()]
+    [ValidateRange(1, 1024)]
+    [int]$Threads = 4,
     [Parameter()]
     [switch]$Kasan
 )
@@ -47,7 +51,7 @@ try {
 
     $BuildArgs = @(
         (Resolve-Path "$SolutionDir\$Driver.sln"),
-        "/m:4",
+        "/m:$Threads",
         "/p:Configuration=$ConfigurationBase $Configuration",
         "/p:Platform=$Platform",
         "/p:SignMode=Off",
