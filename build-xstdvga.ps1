@@ -8,7 +8,10 @@ param (
     [string]$Platform,
     [Parameter()]
     [ValidateSet("vs2022")]
-    [string]$SolutionDir = "vs2022"
+    [string]$SolutionDir = "vs2022",
+    # Fail the build if a complete SBOM cannot be generated (instead of warning).
+    [Parameter()]
+    [switch]$StrictSbom
 )
 
 . $PSScriptRoot\branding.ps1
@@ -41,6 +44,17 @@ try {
         -SolutionDir $SolutionDir `
         -DriverVer $DriverVer
 
+    $PackagePath = "$PSScriptRoot\xstdvga\$SolutionDir\$Platform\$Configuration\xstdvga"
+    $SbomArgs = @{
+        Driver         = "xstdvga"
+        PackagePath    = $PackagePath
+        Platform       = $Platform
+        OutFile        = "$PackagePath\_manifest\xstdvga.spdx.json"
+        MSBuildProject = "$PSScriptRoot\xstdvga\$SolutionDir\xstdvga.vcxproj"
+        Configuration  = $Configuration
+        Strict         = $StrictSbom
+    }
+    & $PSScriptRoot\scripts\New-DriverSbom.ps1 @SbomArgs
 }
 finally {
     Pop-Location

@@ -43,7 +43,7 @@ jobs:
         with:
           branding-data: ${{toJson(vars)}}
       - name: Build xstdvga
-        run: .\build-xstdvga.ps1 -Configuration Release -Platform x64
+        run: .\build-xstdvga.ps1 -Configuration Release -Platform x64 -StrictSbom
       - name: Catalog xstdvga
         run: |
           Import-Module .\scripts\artifact.psm1 -Force
