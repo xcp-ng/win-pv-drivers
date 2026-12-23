@@ -99,6 +99,10 @@ Using the Developer PowerShell for VS, navigate to this repository and build the
 
 Output drivers will be collected in `driver-bins\<platform>\<configuration>`.
 
+Specify `-CodeQL` to analyze the drivers with CodeQL during the build.
+This adds a SARIF file (`<driver>.sarif`) and one Driver Verification Log for each `.sys` file (`<name>.DVL.XML`) to each driver package.
+The Static Tools Logo Test of the HLK requires the Driver Verification Logs.
+
 If you sign the drivers externally (for example through Microsoft attestation signing), pass the returned archive to `stage-prebuilt.ps1` using `-DriversSigned`.
 It is overlaid onto the corresponding files under `staging\<platform>\<configuration>\drivers`.
 

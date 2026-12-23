@@ -18,8 +18,10 @@ param (
     [string]$ConfigurationBase = "Windows 10",
     [Parameter()]
     [switch]$Kasan,
+    # For local test builds only, not for packaging (packaging has a separate signing path based on staging scripts)
     [Parameter()]
     [switch]$Sign,
+    # Build with CodeQL, and add the SARIF and DVL files for each driver to the package.
     [Parameter()]
     [switch]$CodeQL,
     [Parameter()]
@@ -28,6 +30,9 @@ param (
     [string]$CodeQLSuite = "microsoft/windows-drivers@1.10.0:windows-driver-suites/recommended.qls",
     [Parameter()]
     [string]$CodeQLDatabaseDir = "$PSScriptRoot\codeql-db",
+    # Path of dvl.exe. Defaults to the one of the WDK used by the build.
+    [Parameter()]
+    [string]$DVL,
     # Fail the build if a complete SBOM cannot be generated (instead of warning).
     [Parameter()]
     [switch]$StrictSbom
@@ -42,8 +47,25 @@ $ErrorActionPreference = "Stop"
 # Drivers are ordered by build date first so the Hmm gives you a more granular revision number (down to the minute).
 $DriverTime = (Get-Date -Format Hmm).TrimStart('0')
 
+if ($CodeQL -and !$DVL) {
+    $Project = $Drivers[0]
+    $WDKContentRoot = (msbuild -getProperty:WDKContentRoot `
+            "-p:Configuration=$ConfigurationBase $Configuration" `
+            "-p:Platform=$Platform" `
+        (Resolve-Path "$PSScriptRoot\$Project\$SolutionDir\$Project\$Project.vcxproj"))
+    if ($LASTEXITCODE -ne 0) {
+        throw "msbuild cannot find WDKContentRoot with error $LASTEXITCODE"
+    }
+    $DVL = (Join-Path $WDKContentRoot "Tools\dvl\dvl.exe")
+    Write-Verbose "Using detected DVL at $DVL"
+}
+
 $OutputPath = "$PSScriptRoot\driver-bins"
 Remove-Item -Path $OutputPath -Force -Recurse -ErrorAction SilentlyContinue
+
+if ($CodeQL) {
+    New-Item -Path $CodeQLDatabaseDir -ItemType Directory -Force | Out-Null
+}
 
 foreach ($repo in $Drivers) {
     Push-Location $PSScriptRoot\$repo
@@ -101,6 +123,19 @@ foreach ($repo in $Drivers) {
                 "--output=$DriverOutput\$repo.sarif"
             if ($LASTEXITCODE -ne 0) {
                 throw "CodeQL database analyze failed with error $LASTEXITCODE"
+            }
+
+            foreach ($Project in (Get-ChildItem $DriverOutput\*.sys).BaseName) {
+                Push-Location $SolutionDir\$Project\$DriverConfigShort\$Platform
+                try {
+                    & $DVL /manualCreate $Project $Platform /sarifPath $DriverOutput
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "dvl.exe failed with error $LASTEXITCODE"
+                    }
+                }
+                finally {
+                    Pop-Location
+                }
             }
         }
 
