@@ -8,6 +8,10 @@ param (
     [Parameter(Mandatory)]
     [ValidateSet("x86", "x64")]
     [string]$Platform,
+    # The type of the staged files, as given to stage-prebuilt.ps1. The MSI is signed unless the type is Unsigned.
+    [Parameter(Mandatory)]
+    [ValidateSet("Unsigned", "TestSigned", "Production")]
+    [string]$BuildType,
     [Parameter()]
     [switch]$StageLocal,
     [Parameter()]
@@ -301,18 +305,25 @@ if ($StageLocal) {
     & "$PSScriptRoot\scripts\stage-prebuilt.ps1" `
         -Configuration $Configuration `
         -Platform $Platform `
-        -Drivers .\input\local-drivers.zip -SignDrivers `
-        -Components .\input\local-components.zip -SignComponents `
-        -Xenplus .\input\local-xenplus.zip -SignXenplus `
-        -Xstdvga .\input\local-xstdvga.zip -SignXstdvga
+        -BuildType $BuildType `
+        -Drivers .\input\local-drivers.zip `
+        -Components .\input\local-components.zip `
+        -Xenplus .\input\local-xenplus.zip `
+        -Xstdvga .\input\local-xstdvga.zip
 }
 
 if (!$NoBuild) {
+    & "$PSScriptRoot\scripts\Test-StagingReadiness.ps1" `
+        -Configuration $Configuration `
+        -Platform $Platform `
+        -BuildType $BuildType
+
     msbuild.exe `
         "$PSScriptRoot\installer\XenDrivers.wixproj" `
         /restore `
         /p:Configuration=$Configuration `
-        /p:Platform=$Platform
+        /p:Platform=$Platform `
+        /p:SignInstaller=$($BuildType -ne "Unsigned")
     if ($LASTEXITCODE -ne 0) {
         throw "MSBuild failed with error $LASTEXITCODE"
     }
@@ -320,6 +331,9 @@ if (!$NoBuild) {
 
 if ([string]::IsNullOrEmpty($ReleaseTag)) {
     $Script:ReleaseTag = "xcpng-winpv-$(Get-PackageVersion Product)-$Configuration-$Platform"
+    if ($BuildType -ne "Production") {
+        $Script:ReleaseTag += "-$($BuildType.ToLowerInvariant())"
+    }
 }
 if ($Env:GITHUB_ACTIONS) {
     Add-Content -Path $Env:GITHUB_OUTPUT -Value "ReleaseTag=$ReleaseTag" -Force

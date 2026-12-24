@@ -13,6 +13,7 @@
 * Windows SDK for Windows 11 (tested with 10.0.28000)
 * Windows Driver Kit matching your Windows SDK
 * Git for Windows
+* [GitHub CLI](https://cli.github.com/) for verifying build attestations
 * [CodeQL CLI](https://github.com/github/codeql-cli-binaries) installed into PATH, with the necessary CodeQL packs
 * [Microsoft SBOM Tool](https://github.com/microsoft/sbom-tool) available as `sbom.exe` in PATH (installable via WinGet)
 * The correct version of [wix.zip](https://github.com/xcp-ng/wix-builder) extracted into `deps\wix` (see [build-installer.yml](/.github/workflows/build-installer.yml))
@@ -103,8 +104,8 @@ Specify `-CodeQL` to analyze the drivers with CodeQL during the build.
 This adds a SARIF file (`<driver>.sarif`) and one Driver Verification Log for each `.sys` file (`<name>.DVL.XML`) to each driver package.
 The Static Tools Logo Test of the HLK requires the Driver Verification Logs.
 
-If you sign the drivers externally (for example through Microsoft attestation signing), pass the returned archive to `stage-prebuilt.ps1` using `-DriversSigned`.
-It is overlaid onto the corresponding files under `staging\<platform>\<configuration>\drivers`.
+If you sign the drivers externally (for example through Microsoft attestation signing), pass the returned archive to `stage-prebuilt.ps1` using `-DriversSigned`, together with the unsigned archive of the same build in `-Drivers`.
+Signed drivers are only used if they match the unsigned build.
 
 ## Building XenPlus
 
@@ -141,9 +142,20 @@ The collected binaries are located at `components\<platform>\<configuration>`.
 Run the command:
 
 ```powershell
-.\build-installer.ps1 -Configuration Release -Platform x64 -StageLocal
+.\build-installer.ps1 -Configuration Release -Platform x64 -BuildType TestSigned -StageLocal
 ```
 
-By default, output files will be dropped in the `output\<version>-<configuration>-<platform>` directory.
+`-BuildType` selects how the staged files are signed:
+
+- `Unsigned`: Nothing is signed.
+- `TestSigned`: Drivers without a Microsoft signature are signed with the certificate in `$Env:SIGNER`.
+- `Production`: All drivers must have a Microsoft signature. Local builds have none, so this type cannot be used with `-StageLocal`.
+
+The other binaries and the MSI are signed with the certificate in `$Env:SIGNER`, unless the type is `Unsigned`.
+To use other archives than the local builds, run `scripts\stage-prebuilt.ps1` with the same `-BuildType` first, and omit `-StageLocal`.
+
+`build-installer.ps1` runs `scripts\Test-StagingReadiness.ps1` first, and stops if the staged files do not have the given type.
+
+By default, output files will be dropped in the `output\xcpng-winpv-<version>-<configuration>-<platform>` directory. The name of unsigned and testsigned builds ends with `-unsigned` or `-testsigned`.
 You may specify `-ExportSymbols` or `-ExportCertificate` to include the debug symbols and signer certificate (along with testsigning scripts) in your output package respectively.
 Specify `-ExportCatalog` to include the catalogs of the staged binaries. This option requires artifacts from GitHub Actions, since local builds have no catalog.
