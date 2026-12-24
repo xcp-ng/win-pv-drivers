@@ -6,7 +6,7 @@ param (
     [Parameter()]
     $OutName = "drivers.cab",
     [Parameter()]
-    [string[]]$Exclude = @("*.csv", "*.map", "*.pdb", "*.lib", "xencontrol.dll")
+    [string[]]$Exclude = @("*.csv", "*.map", "*.pdb", "*.lib", "*.sarif", "*.DVL.XML", "xencontrol.dll")
 )
 
 $ErrorActionPreference = "Stop"

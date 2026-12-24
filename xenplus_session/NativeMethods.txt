@@ -19,7 +19,7 @@ WM_CLIPBOARDUPDATE
 WM_CLOSE
 WM_CREATE
 WM_DESTROY
-WM_QUERYENDSESSION
+WM_ENDSESSION
 WM_QUIT
 WM_SETTINGCHANGE
 
@@ -29,6 +29,7 @@ RemoveClipboardFormatListener
 
 CLIPBOARD_FORMAT
 CloseClipboard
+EmptyClipboard
 GetClipboardData
 GlobalAlloc
 GlobalLock
@@ -46,6 +47,7 @@ LoadIconMetric
 LoadMenu
 NOTIFYICON_VERSION_4
 PostMessage
+RegisterWindowMessage
 SET_WINDOW_POS_FLAGS
 SetForegroundWindow
 Shell_NotifyIcon

@@ -8,7 +8,6 @@
 
     <ComponentGroup Id="$(XenDriver)Component" Directory="$(XenDriver)Dir" Source="!(bindpath.driver-bins)$(XenDriver)">
       <ComponentRef Id="$(XenDriver)ComponentInstalled" />
-      <File Name="xenagent.dll" />
       <File Name="xenagent.exe" />
       <File Name="xencontrol.dll" />
       <File Name="xencontrol.lib" DefaultVersion="$(XenifaceVersion)" DefaultLanguage="1033" />

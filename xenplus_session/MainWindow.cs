@@ -16,6 +16,9 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     const int MaxClipboardSize = 100000;
     const int NotifyIconId = 1;
 
+    const int ClipboardOpenAttempts = 10;
+    static readonly TimeSpan ClipboardOpenRetryDelay = TimeSpan.FromMilliseconds(50);
+
     readonly Lazy<AppConfig> _config = new();
     readonly SessionPolicyService _policy = new();
 
@@ -41,6 +44,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
     uint _lastSeq = 0;
 
     bool _hasTrayIcon = false;
+    uint _taskbarCreatedMessage = 0;
     readonly Lazy<DestroyMenuSafeHandle> _trayMenu = new(() => Resources.LoadMenu(Resources.TrayMenu));
 
     bool _showingAbout = false;
@@ -89,8 +93,6 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
         }
         await foreach (var data in _pipe.ReceiveAsync(_cts.Token)) {
             try {
-                using var openClipboard = new OpenClipboardSafeHandle(hwnd);
-
                 var translated = data.ReplaceLineEndings();
                 var span = translated.AsSpan();
                 if (span.Length > MaxClipboardSize) {
@@ -98,8 +100,17 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
                 }
 
                 using var cb = ClipboardSafeHandle.CreateString(span);
+
+                using var openClipboard = await OpenClipboardSafeHandle.OpenAsync(
+                    hwnd,
+                    ClipboardOpenAttempts,
+                    ClipboardOpenRetryDelay,
+                    _cts.Token);
+                openClipboard.Empty();
                 cb.SetClipboard();
                 _lastSeq = PInvoke.GetClipboardSequenceNumber();
+            } catch (OperationCanceledException) when (_cts.IsCancellationRequested) {
+                return;
             } catch (Exception ex) {
                 Trace.TraceInformation("setting clipboard failed: {0}", ex.ToString());
             }
@@ -118,15 +129,26 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
             if (!_listened) {
                 return;
             }
-            var seq = PInvoke.GetClipboardSequenceNumber();
-            if (seq == _lastSeq) {
-                Debug.WriteLine("bailing because {0}=={1}", seq, _lastSeq);
+            if (PInvoke.GetClipboardSequenceNumber() == _lastSeq) {
+                Debug.WriteLine("bailing because sequence number is {0}", _lastSeq);
                 return;
             }
-            _lastSeq = seq;
 
             string s;
-            using (var openClipboard = new OpenClipboardSafeHandle(hwnd)) {
+            using (var openClipboard = await OpenClipboardSafeHandle.OpenAsync(
+                hwnd,
+                ClipboardOpenAttempts,
+                ClipboardOpenRetryDelay,
+                _cts.Token)) {
+                // OpenAsync may have retried, which would sleep and let others update _lastSeq (e.g. new copy or sync
+                // from host). So we need to reread seq.
+                var seq = PInvoke.GetClipboardSequenceNumber();
+                if (seq == _lastSeq) {
+                    Debug.WriteLine("bailing because sequence number is {0}", seq);
+                    return;
+                }
+                _lastSeq = seq;
+
                 if (openClipboard.IsExcludedFromMonitoring()) {
                     Debug.WriteLine("clipboard content opted out of monitoring, not reporting");
                     return;
@@ -137,6 +159,7 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
             }
 
             await _pipe.SendAsync(s, _cts.Token);
+        } catch (OperationCanceledException) when (_cts.IsCancellationRequested) {
         } catch (Exception ex) {
             Trace.TraceInformation("writing client message failed: {0}", ex.ToString());
         }
@@ -210,6 +233,10 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
         _listened = true;
         _ = ReceiveClipboardAsync(hwnd);
 
+        _taskbarCreatedMessage = PInvoke.RegisterWindowMessage("TaskbarCreated");
+        if (_taskbarCreatedMessage == 0) {
+            Trace.TraceInformation("cannot register TaskbarCreated: {0}", Marshal.GetLastPInvokeError());
+        }
         RefreshTrayIcon(hwnd);
         return (LRESULT)0;
     }
@@ -398,9 +425,13 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
                     }
                 }
                 return base.WndProc(hwnd, msg, wparam, lparam);
-            case PInvoke.WM_QUERYENDSESSION:
-                PInvoke.SendMessage(hwnd, PInvoke.WM_CLOSE, 0, 0);
-                return (LRESULT)1;
+            case PInvoke.WM_ENDSESSION:
+                // Don't call RegisterApplicationRestart here because it'd restart after upgrade but before rebooting,
+                // which is not necessary for xp_s. We are started by autorun anyway.
+                if (wparam != 0) {
+                    PInvoke.SendMessage(hwnd, PInvoke.WM_CLOSE, 0, 0);
+                }
+                return (LRESULT)0;
             case PInvoke.WM_SETTINGCHANGE:
                 if ("Policy".Equals(Marshal.PtrToStringUni(lparam), StringComparison.Ordinal)) {
                     return OnPolicyChange(hwnd);
@@ -413,6 +444,11 @@ sealed class MainWindow() : Window(typeof(MainWindow).FullName!, "xenplus_sessio
                 PInvoke.PostQuitMessage(0);
                 return (LRESULT)0;
             default:
+                if (_taskbarCreatedMessage != 0 && msg == _taskbarCreatedMessage) {
+                    _hasTrayIcon = false;
+                    RefreshTrayIcon(hwnd);
+                    return (LRESULT)0;
+                }
                 return base.WndProc(hwnd, msg, wparam, lparam);
         }
     }

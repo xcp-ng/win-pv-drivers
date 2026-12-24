@@ -60,7 +60,15 @@ public sealed class ReferenceCount {
     }
 }
 
-public sealed class CountedReference(ReferenceCount _parent, bool _acquired) : IDisposable {
+public sealed class CountedReference : IDisposable {
+    readonly ReferenceCount _parent;
+    bool _acquired;
+
+    internal CountedReference(ReferenceCount parent, bool acquired) {
+        _parent = parent;
+        _acquired = acquired;
+    }
+
     public void Dispose() {
         if (Interlocked.Exchange(ref _acquired, false) == false) {
             return;

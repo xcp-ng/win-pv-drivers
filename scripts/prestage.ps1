@@ -36,7 +36,7 @@ foreach ($Artifact in $Artifacts.GetEnumerator()) {
         throw "$($Artifact.Key) build output '$($Artifact.Value)' doesn't exist"
     }
 
-    $Archive = Join-Path $InputDir "$($Artifact.Key)-local.zip"
+    $Archive = Join-Path $InputDir "local-$($Artifact.Key).zip"
     Remove-Item $Archive -Force -ErrorAction SilentlyContinue
 
     $Entries = Get-ChildItem -LiteralPath $Artifact.Value -Force | Select-Object -ExpandProperty Name

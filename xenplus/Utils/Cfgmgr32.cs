@@ -88,7 +88,7 @@ static class Cfgmgr32 {
                         throw new InvalidCastException("children property is not a string list");
                     }
                     break;
-                } else if (cr != CONFIGRET.CR_NO_SUCH_VALUE) {
+                } else if (cr == CONFIGRET.CR_NO_SUCH_VALUE) {
                     return [];
                 } else if (cr != CONFIGRET.CR_BUFFER_SMALL) {
                     CheckConfigret(cr);

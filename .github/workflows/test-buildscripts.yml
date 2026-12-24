@@ -1,0 +1,36 @@
+name: test-buildscripts
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test-buildscripts:
+    runs-on: windows-latest
+    env:
+      PESTER_VERSION: 5.7.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+      # The tests run in both PowerShell versions, which have separate module folders.
+      - name: Install Pester for PowerShell 7
+        shell: pwsh
+        run: Install-Module Pester -RequiredVersion $Env:PESTER_VERSION -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: Install Pester for Windows PowerShell
+        shell: powershell
+        run: Install-Module Pester -RequiredVersion $Env:PESTER_VERSION -Scope CurrentUser -Force -SkipPublisherCheck
+      - name: Test build scripts
+        shell: pwsh
+        run: .\scripts\tests\Invoke-BuildScriptTests.ps1
+        env:
+          # The default folder can have a short 8.3 name. The scripts are not tested with such paths.
+          TEMP: ${{runner.temp}}
+          TMP: ${{runner.temp}}

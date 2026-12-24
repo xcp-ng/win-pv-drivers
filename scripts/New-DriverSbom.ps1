@@ -15,7 +15,7 @@ based on:
 Facts come from three places:
 - sbom-components.json: licences, kits linked into each kind of binary, dependencies between driver packages,
   minimum Windows version.
-- The build: the INF, dumpbin on each binary (kernel/user mode), MSBuild/NuGet for the toolchain versions, git for
+- The build: the INF, dumpbin on each binary (kernel/user mode), MSBuild build state/NuGet for the toolchain versions, git for
   the source commit.
 - Branding: VENDOR_NAME and PRODUCT_URL (name and URL of the creator), and SBOM_NAMESPACE (root of the element IRIs).
   PRODUCT_URL and SBOM_NAMESPACE are independent and both required; neither stands in for the other.
@@ -36,7 +36,8 @@ param (
     [Parameter()]
     [ValidateSet("x86", "x64", "arm64")]
     [string]$Platform = "x64",
-    # Project of the driver, used to query the toolchain through MSBuild.
+    # Project of the driver, used to find the toolchain of the build. Projects of other binaries in the package are found in
+    # ..\<name>\<name>.vcxproj relative to its directory.
     [Parameter()]
     [string]$MSBuildProject,
     # MSBuild Configuration of the build, e.g. "Windows 10 Release".
@@ -170,8 +171,81 @@ function Get-BinaryInfo {
     }
 }
 
+function Get-ProjectProperty {
+    # Evaluate a project with msbuild.exe; return the given properties, or $null on failure. MSBuild returns JSON only
+    # for two or more properties.
+    param (
+        [Parameter(Mandatory)][string]$Project,
+        [Parameter(Mandatory)][string[]]$Name
+    )
+    $arguments = @(
+        "-nologo",
+        $Project,
+        "-p:Platform=$Platform",
+        "-p:Configuration=$Configuration"
+    )
+    $arguments += $Name | ForEach-Object { "-getProperty:$_" }
+    try {
+        return (Invoke-Tool msbuild.exe $arguments | ConvertFrom-Json).Properties
+    }
+    catch {
+        return $null
+    }
+}
+
+function Add-BuildState {
+    # Add the installed kit and toolset versions that a binary was built with to $Toolchain. MSBuild saves them in
+    # <project>.lastbuildstate. Evaluating the project again could give other versions, because it does not include the
+    # properties that were set on the command line of the build.
+    param ([Parameter(Mandatory)][string]$Binary)
+
+    if (!$MSBuildProject) {
+        return # already reported by Get-Toolchain
+    }
+    $name = [System.IO.Path]::GetFileNameWithoutExtension($Binary)
+    $project = $MSBuildProject
+    if ([System.IO.Path]::GetFileNameWithoutExtension($project) -ne $name) {
+        $solutionDir = Split-Path -Parent (Split-Path -Parent $MSBuildProject)
+        $project = Join-Path $solutionDir "$name\$name.vcxproj"
+    }
+    $properties = Get-ProjectProperty $project "MSBuildProjectDirectory", "IntDir"
+    if (!$properties) {
+        Add-Problem "cannot query the build directory of '$project' with msbuild.exe"
+        return
+    }
+    $intDir = [System.IO.Path]::Combine($properties.MSBuildProjectDirectory, $properties.IntDir)
+    $statePath = Join-Path $intDir "$name.tlog\$name.lastbuildstate"
+    if (!(Test-Path -LiteralPath $statePath -PathType Leaf)) {
+        Add-Problem "cannot determine the toolchain of '$Binary': '$statePath' does not exist"
+        return
+    }
+
+    # The first line has the format "PlatformToolSet=...:VCToolsVersion=14.44.35207:TargetPlatformVersion=10.0.28000.0:".
+    $state = @{}
+    foreach ($entry in ([System.IO.File]::ReadAllLines($statePath)[0] -split ':')) {
+        $key, $value = $entry -split '=', 2
+        $state[$key] = $value
+    }
+    # The WDK and the SDK it builds against share the target platform version.
+    $versions = [ordered]@{
+        wdk  = $state["TargetPlatformVersion"]
+        sdk  = $state["TargetPlatformVersion"]
+        msvc = $state["VCToolsVersion"]
+    }
+    foreach ($key in $versions.Keys) {
+        $component = $Toolchain.$key
+        if ($component.Purl) {
+            continue # consumed through NuGet
+        }
+        if ($component.Version -and $component.Version -ne $versions[$key]) {
+            throw "'$Binary' was built with $key $($versions[$key]), but another binary of the package with $($component.Version)"
+        }
+        $component.Version = $versions[$key]
+    }
+}
+
 function Get-Toolchain {
-    # Kit and toolset versions (with PURLs for NuGet kits) and the dumpbin of the toolset used by the build.
+    # Versions and PURLs of kits consumed through NuGet, and a dumpbin. Add-BuildState adds the other versions.
     $toolchain = [pscustomobject]@{
         wdk     = [pscustomobject]@{
             Version = $null
@@ -236,33 +310,12 @@ function Get-Toolchain {
         }
     }
 
-    # Installed kits and MSVC toolset, as resolved by MSBuild for this build.
-    $arguments = @(
-        "-nologo",
-        $MSBuildProject,
-        "-p:Platform=$Platform",
-        "-p:Configuration=$Configuration",
-        "-getProperty:TargetPlatformVersion",
-        "-getProperty:VCToolsVersion",
-        "-getProperty:VCToolsInstallDir"
-    )
-    $properties = $null
-    try {
-        $properties = (Invoke-Tool msbuild.exe $arguments | ConvertFrom-Json).Properties
-    }
-    catch {
-    }
+    # Any version of dumpbin can read the PE headers, so it does not have to come from the toolset used by the build.
+    $properties = Get-ProjectProperty $MSBuildProject "VCToolsInstallDir", "VCToolsVersion"
     if (!$properties) {
         Add-Problem "cannot query the toolchain of '$MSBuildProject' with msbuild.exe"
         return $toolchain
     }
-    foreach ($kit in "wdk", "sdk") {
-        if (!$toolchain.$kit.Version) {
-            # The WDK and the SDK it builds against share the target platform version.
-            $toolchain.$kit.Version = $properties.TargetPlatformVersion
-        }
-    }
-    $toolchain.msvc.Version = $properties.VCToolsVersion
     $dumpbin = Join-Path $properties.VCToolsInstallDir "bin\Hostx64\x64\dumpbin.exe"
     if (Test-Path -LiteralPath $dumpbin -PathType Leaf) {
         $toolchain.Dumpbin = $dumpbin
@@ -519,6 +572,7 @@ foreach ($name in $Package.Files) {
         $binary = Get-BinaryInfo $path
         if ($binary.HasCode) {
             $kits += $Declaration.staticLinkage.($binary.Kind)
+            Add-BuildState $name
         }
     }
 }

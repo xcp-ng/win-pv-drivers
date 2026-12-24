@@ -60,15 +60,15 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: input
-          pattern: "{drivers,xenplus,xstdvga,components}"
+          pattern: "{xenbus,xencons,xenhid,xeniface,xennet,xenvbd,xenvif,xenvkbd,xenplus,xstdvga,components}"
           merge-multiple: true
           skip-decompress: true
       - name: Stage prebuilt artifacts
-        run: .\scripts\stage-prebuilt.ps1 -Configuration Release -Platform x64 -SignDrivers -SignXenplus -SignXstdvga -SignComponents
+        run: .\scripts\stage-prebuilt.ps1 -Configuration Release -Platform x64 -BuildType TestSigned
       - name: Build installer
         id: build
         # this workflow is always testsigned, so -ExportCertificate is appropriate
-        run: .\build-installer.ps1 -Configuration Release -Platform x64 -ExportSymbols -ExportExtras -ExportCertificate -Sbom
+        run: .\build-installer.ps1 -Configuration Release -Platform x64 -BuildType TestSigned -ExportSymbols -ExportExtras -ExportCertificate -Sbom -ExportCatalog
       - name: Clean up certificates
         if: always()
         run: Remove-Item Cert:\CurrentUser\My\* -ErrorAction SilentlyContinue

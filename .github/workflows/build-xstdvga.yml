@@ -25,7 +25,7 @@ jobs:
       deployment: false
     env:
       WINPV_OUTPUT: xstdvga/vs2022/x64/Release/xstdvga
-      WINPV_CATALOG: catalog.csv
+      WINPV_CATALOG: xstdvga.csv
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,31 +34,16 @@ jobs:
           persist-credentials: false
       - name: Add MSBuild
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
-      - name: Add CodeQL
-        run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -Type Directory -Path $Env:RUNNER_TEMP/tools/
-          Invoke-WebRequest -Uri $Env:CODEQL_URI -OutFile $Env:RUNNER_TEMP\tools\codeql.zip
-          if ((Get-FileHash $Env:RUNNER_TEMP\tools\codeql.zip -Algorithm SHA256).Hash -ine $Env:CODEQL_SHA256) {
-            throw "codeql failed verification"
-          }
-          Expand-Archive $Env:RUNNER_TEMP\tools\codeql.zip -DestinationPath $Env:RUNNER_TEMP\tools\codeql -Force
-          Add-Content -Path $Env:GITHUB_PATH -Value "$Env:RUNNER_TEMP\tools\codeql\codeql" -Force
-        env:
-          CODEQL_URI: https://github.com/github/codeql-cli-binaries/releases/download/v2.25.5/codeql-win64.zip
-          CODEQL_SHA256: db470e09a5f94e9d262f0e1a67af1ff1c72571d567898d3a44c4b09c581afc6e
-      - name: Download packs
-        run: |
-          codeql pack download microsoft/windows-drivers@1.10.0 microsoft/cpp-queries@0.0.5
-          if ($LASTEXITCODE -ne 0) {
-            throw "CodeQL download failed with error $LASTEXITCODE"
-          }
+        with:
+          msbuild-architecture: x64
+      - name: Setup CodeQL
+        uses: $/.github/actions/setup-codeql
       - name: Configure branding
         uses: $/.github/actions/branding
         with:
           branding-data: ${{toJson(vars)}}
       - name: Build xstdvga
-        run: .\build-xstdvga.ps1 -Configuration Release -Platform x64
+        run: .\build-xstdvga.ps1 -Configuration Release -Platform x64 -StrictSbom
       - name: Catalog xstdvga
         run: |
           Import-Module .\scripts\artifact.psm1 -Force
